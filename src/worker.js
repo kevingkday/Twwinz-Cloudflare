@@ -26,6 +26,10 @@ import {
   getGhlConnectionStatus,
   disconnectGhlOAuth
 } from './services/ghlOAuthService.js';
+import {
+  sendEmailViaSendGrid,
+  sendVerificationEmail
+} from './services/emailService.js';
 
 export { migrateDataUriImages };
 
@@ -680,9 +684,29 @@ async function handleApiRoute(url, request, env) {
     const secure = requestIsSecure(url);
     const sessionCookie = serializeCookie('twwinz_session', sessionToken, { maxAge: 30 * 24 * 60 * 60, secure });
 
+    // Send verification email via SendGrid if SENDGRID_API_KEY is configured
+    let emailVerificationSent = false;
+    if (env.SENDGRID_API_KEY) {
+      try {
+        const verifyCode = String(Math.floor(100000 + Math.random() * 900000));
+        const verifyUrl = `https://twwinz.com/api/auth/verify-email?email=${encodeURIComponent(rawEmail)}&code=${encodeURIComponent(verifyCode)}`;
+        const mailRes = await sendVerificationEmail({
+          to: rawEmail,
+          name: displayName,
+          code: verifyCode,
+          verifyUrl,
+          env
+        });
+        emailVerificationSent = Boolean(mailRes.success);
+      } catch (mailErr) {
+        console.warn('[SendGrid Verification Email Warning]', mailErr.message);
+      }
+    }
+
     return jsonResponse({
       success: true,
       authenticated: true,
+      emailVerificationSent,
       user: {
         id: userId,
         email: rawEmail,
@@ -690,6 +714,46 @@ async function handleApiRoute(url, request, env) {
       },
       creator: existingCreator ? toOwnerCreator(existingCreator, { includeApiKey: false }) : null
     }, 201, { 'Set-Cookie': sessionCookie });
+  }
+
+  if (path === '/api/auth/verify-email' && (method === 'GET' || method === 'POST')) {
+    await ensureAuthTables(db);
+    const emailParam = method === 'GET'
+      ? String(url.searchParams.get('email') || '').trim().toLowerCase()
+      : String((await request.json().catch(() => ({}))).email || '').trim().toLowerCase();
+
+    if (emailParam) {
+      await db.prepare('UPDATE auth_users SET email_verified = 1, updated_at = CURRENT_TIMESTAMP WHERE LOWER(email) = LOWER(?)')
+        .bind(emailParam)
+        .run();
+    }
+
+    if (method === 'GET') {
+      return Response.redirect(`${url.origin}/onboard.html?email_verified=1`, 302);
+    }
+    return jsonResponse({ success: true, verified: true });
+  }
+
+  if (path === '/api/auth/test-email' && method === 'POST') {
+    const ip = clientIp(request);
+    const testLimit = await hitRateLimit(db, `test-email:${ip}`, 5, 600);
+    if (!testLimit.allowed) return tooMany(testLimit.retryAfter);
+
+    const body = await request.json().catch(() => ({}));
+    const recipient = String(body.to || 'kevingkday@gmail.com').trim();
+    const verifyCode = String(Math.floor(100000 + Math.random() * 900000));
+    const verifyUrl = `https://twwinz.com/api/auth/verify-email?email=${encodeURIComponent(recipient)}&code=${encodeURIComponent(verifyCode)}`;
+
+    const mailRes = await sendVerificationEmail({
+      to: recipient,
+      name: body.name || 'Kevin Day',
+      code: verifyCode,
+      verifyUrl,
+      fromEmail: body.fromEmail || undefined,
+      env
+    });
+
+    return jsonResponse(mailRes, mailRes.success ? 200 : 502);
   }
 
   if (path === '/api/auth/login' && method === 'POST') {
