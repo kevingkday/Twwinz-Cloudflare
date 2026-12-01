@@ -223,7 +223,10 @@ function renderHostedTwinPage(publicCreator, url) {
 
   <header class="relative z-10 border-b border-white/10 bg-black/40 backdrop-blur-md">
     <div class="max-w-5xl mx-auto px-6 py-4 flex items-center justify-between">
-      <a href="/" class="text-lg font-bold tracking-tight text-blue-400 font-headline">Twwinz.com</a>
+      <a href="/" class="inline-flex items-center gap-2 text-lg font-bold tracking-tight text-blue-400 font-headline">
+        <img src="/favicon.svg" alt="Twwinz logo" class="w-6 h-6 rounded-md shrink-0" />
+        <span>Twwinz.com</span>
+      </a>
       <span class="inline-flex items-center gap-1.5 text-xs px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/25">
         <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
         Consent-Verified Twin Page
