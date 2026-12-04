@@ -325,7 +325,7 @@ async function call(db, path, { method = 'GET', cookie, bearer, body, ip, extraE
   if (bearer) headers.set('Authorization', `Bearer ${bearer}`);
   if (ip) headers.set('CF-Connecting-IP', ip);
   if (body !== undefined) headers.set('Content-Type', 'application/json');
-  const res = await worker.fetch(new Request(`https://www.twwinz.com${path}`, {
+  const res = await worker.fetch(new Request(`https://twwinz.com${path}`, {
     method,
     headers,
     body: body !== undefined ? JSON.stringify(body) : undefined
@@ -674,7 +674,28 @@ test('dynamic sitemap includes public pages and hosted twin pages', async () => 
   assert.match(res.headers.get('content-type'), /application\/xml/);
   assert.match(res.text, /https:\/\/twwinz\.com\/jaxson-reed/);
   assert.match(res.text, /https:\/\/twwinz\.com\/owner/);
-  assert.match(res.text, /https:\/\/twwinz\.com\/terms-of-service\.html/);
+  assert.match(res.text, /https:\/\/twwinz\.com\/terms-of-service</);
+  assert.doesNotMatch(res.text, /\.html/);
+
+  const headRes = await worker.fetch(new Request('https://twwinz.com/sitemap.xml', { method: 'HEAD' }), envFor(db));
+  assert.equal(headRes.status, 200);
+  assert.match(headRes.headers.get('content-type'), /application\/xml/);
+});
+
+test('SEO canonical redirects normalize www and .html URLs with 301', async () => {
+  const db = fresh();
+
+  const wwwRes = await worker.fetch(new Request('https://www.twwinz.com/onboard.html?plan=starter'), envFor(db));
+  assert.equal(wwwRes.status, 301);
+  assert.equal(wwwRes.headers.get('location'), 'https://twwinz.com/onboard?plan=starter');
+
+  const indexRes = await worker.fetch(new Request('https://twwinz.com/index.html'), envFor(db));
+  assert.equal(indexRes.status, 301);
+  assert.equal(indexRes.headers.get('location'), 'https://twwinz.com/');
+
+  const pageRes = await worker.fetch(new Request('https://twwinz.com/dynamic-grounding.html'), envFor(db));
+  assert.equal(pageRes.status, 301);
+  assert.equal(pageRes.headers.get('location'), 'https://twwinz.com/dynamic-grounding');
 });
 
 test('HighLevel OAuth start requires owned session, stores state, and redirects to marketplace chooselocation', async () => {

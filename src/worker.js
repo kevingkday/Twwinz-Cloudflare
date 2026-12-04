@@ -35,25 +35,30 @@ export { migrateDataUriImages };
 
 const DEMO_CREATOR_ID = 'clb_jaxson_reed';
 const DEMO_CREATOR_SLUG = 'jaxson-reed';
-const ALLOWED_REDIRECT_PATHS = new Set(['/', '/index.html', '/onboard.html', '/dashboard.html', '/settings.html']);
+const ALLOWED_REDIRECT_PATHS = new Set([
+  '/', '/index.html',
+  '/onboard', '/onboard.html',
+  '/dashboard', '/dashboard.html',
+  '/settings', '/settings.html'
+]);
 const PUBLIC_CREATOR_FIELDS = [
   'id', 'name', 'slug', 'headline', 'avatar_url', 'brand_colors', 'brand_fonts',
   'welcome_message', 'website_type', 'is_active'
 ];
 const PUBLIC_STATIC_PAGES = [
   { path: '/', priority: '1.0' },
-  { path: '/onboard.html', priority: '0.9' },
-  { path: '/dynamic-grounding.html', priority: '0.8' },
-  { path: '/shopify-integration.html', priority: '0.8' },
-  { path: '/unified-brain.html', priority: '0.8' },
-  { path: '/sovereignty.html', priority: '0.8' },
-  { path: '/fixed-retainers.html', priority: '0.8' },
-  { path: '/usage-fees.html', priority: '0.8' },
-  { path: '/performance-share.html', priority: '0.8' },
-  { path: '/voice-cloning.html', priority: '0.8' },
-  { path: '/investor-relations.html', priority: '0.5' },
-  { path: '/privacy-policy.html', priority: '0.5' },
-  { path: '/terms-of-service.html', priority: '0.5' }
+  { path: '/onboard', priority: '0.9' },
+  { path: '/dynamic-grounding', priority: '0.8' },
+  { path: '/shopify-integration', priority: '0.8' },
+  { path: '/unified-brain', priority: '0.8' },
+  { path: '/sovereignty', priority: '0.8' },
+  { path: '/fixed-retainers', priority: '0.8' },
+  { path: '/usage-fees', priority: '0.8' },
+  { path: '/performance-share', priority: '0.8' },
+  { path: '/voice-cloning', priority: '0.8' },
+  { path: '/investor-relations', priority: '0.5' },
+  { path: '/privacy-policy', priority: '0.5' },
+  { path: '/terms-of-service', priority: '0.5' }
 ];
 
 export default {
@@ -65,9 +70,25 @@ export default {
       return handleCors();
     }
 
+    const isReadMethod = request.method === 'GET' || request.method === 'HEAD';
+
+    // Redirect www.twwinz.com -> apex twwinz.com (301) for non-API read requests
+    if (isReadMethod && url.hostname === 'www.twwinz.com' && !url.pathname.startsWith('/api/')) {
+      const cleanPath = url.pathname === '/index.html'
+        ? '/'
+        : (url.pathname.endsWith('.html') ? url.pathname.slice(0, -5) : url.pathname);
+      return Response.redirect(`https://twwinz.com${cleanPath}${url.search}`, 301);
+    }
+
+    // Redirect legacy .html URLs -> clean extensionless URLs (301 instead of Cloudflare's 307)
+    if (isReadMethod && !url.pathname.startsWith('/api/') && (url.pathname === '/index.html' || url.pathname.endsWith('.html'))) {
+      const cleanPath = url.pathname === '/index.html' ? '/' : url.pathname.slice(0, -5);
+      return Response.redirect(`${url.origin}${cleanPath}${url.search}`, 301);
+    }
+
     // Dynamic XML Sitemap (includes static public pages + active hosted twin pages)
-    if (url.pathname === '/sitemap.xml' && request.method === 'GET') {
-      return handleSitemap(url, env);
+    if (url.pathname === '/sitemap.xml' && isReadMethod) {
+      return handleSitemap(url, env, request.method === 'HEAD');
     }
 
     // Route API requests
@@ -110,7 +131,7 @@ function isCandidateCreatorSlugPath(pathname) {
   return /^\/[a-z0-9][a-z0-9-_]{1,80}$/i.test(pathname);
 }
 
-async function handleSitemap(url, env) {
+async function handleSitemap(url, env, isHead = false) {
   const baseOrigin = 'https://twwinz.com';
   const slugs = new Set([DEMO_CREATOR_SLUG]);
 
@@ -135,7 +156,7 @@ async function handleSitemap(url, env) {
   ].join('\n');
 
   const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urlsXml}\n</urlset>`;
-  return new Response(xml, {
+  return new Response(isHead ? null : xml, {
     status: 200,
     headers: {
       'Content-Type': 'application/xml; charset=utf-8',
@@ -172,7 +193,7 @@ function renderHostedTwinPage(publicCreator, url) {
     publicCreator.avatar_url ||
     'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80'
   );
-  const canonicalUrl = `${url.origin}/${encodeURIComponent(publicCreator.slug)}`;
+  const canonicalUrl = `https://twwinz.com/${encodeURIComponent(publicCreator.slug)}`;
 
   const html = `<!DOCTYPE html>
 <html class="dark" lang="en">
@@ -301,7 +322,7 @@ function renderHostedTwinPage(publicCreator, url) {
   </main>
 
   <footer class="relative z-10 border-t border-white/5 py-6 text-center text-xs text-slate-500">
-    Hosted on <a href="/" class="text-slate-300 hover:text-white underline">Twwinz.com</a> • Want your own twin page? <a href="/onboard.html" class="text-blue-400 hover:underline">Get started in 2 minutes</a>
+    Hosted on <a href="/" class="text-slate-300 hover:text-white underline">Twwinz.com</a> • Want your own twin page? <a href="/onboard" class="text-blue-400 hover:underline">Get started in 2 minutes</a>
   </footer>
 
   <!-- Floating Chat Widget -->
